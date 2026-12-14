@@ -90,6 +90,8 @@ fun RexPocketApp(model: RexViewModel) {
     val update by model.update.collectAsState()
     val updateChannel by model.updateChannel.collectAsState()
     val context = LocalContext.current
+    var listHidden by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(route) { if (route != Route.Term) listHidden = false }
     var tailscaleOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var creatingHost by remember { mutableStateOf(false) }
@@ -203,6 +205,8 @@ fun RexPocketApp(model: RexViewModel) {
                 }
                 key(epoch, target?.hostId, target?.sessionId, target?.blockId) { TermScreen(
                     embedded = embedded,
+                    listHidden = listHidden,
+                    onToggleList = { listHidden = !listHidden },
                     hostLabel = hostLabel,
                     paneHint = paneHint,
                     keyBarWithKeyboard = keyBar,
@@ -242,8 +246,10 @@ fun RexPocketApp(model: RexViewModel) {
                     val list = listPaneWidth(maxWidth)
                     val open = route == Route.Term
                     Row(Modifier.fillMaxSize()) {
-                        Box(Modifier.width(list).fillMaxHeight()) { home(open) }
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(Colors.line))
+                        if (listBesidePane(listHidden, open)) {
+                            Box(Modifier.width(list).fillMaxHeight()) { home(open) }
+                            Box(Modifier.width(1.dp).fillMaxHeight().background(Colors.line))
+                        }
                         Box(Modifier.weight(1f).fillMaxHeight()) { if (open) term(true) else NoPaneOpen() }
                     }
                 }

@@ -182,6 +182,10 @@ internal fun TermScreen(
     keyBarAlt: Boolean = false,
     /** True when this pane shares the window with the list, which is then the way back. */
     embedded: Boolean = false,
+    /** True while the list beside this pane is put away for the terminal to take the window. */
+    listHidden: Boolean = false,
+    /** Puts the list beside this pane away or brings it back; only offered while [embedded]. */
+    onToggleList: () -> Unit = {},
     /** Display label of the host this terminal belongs to, shown in the session grid switcher. */
     hostLabel: String? = null,
     /** True just after the shown pane changed: draw where the pane sits in its tab for a moment. */
@@ -346,6 +350,8 @@ internal fun TermScreen(
                 status = status,
                 onBack = onBack,
                 showBack = !embedded,
+                listHidden = listHidden,
+                onToggleList = onToggleList,
                 onNavigate = { if (view != null) sheet = Sheet.Navigator },
                 onMore = { sheet = Sheet.Actions },
             )
@@ -908,6 +914,8 @@ private fun SessionTopBar(
     onBack: () -> Unit,
     /** False while the list stands beside this pane: there the pane has no way back to leave. */
     showBack: Boolean,
+    listHidden: Boolean,
+    onToggleList: () -> Unit,
     onNavigate: () -> Unit,
     onMore: () -> Unit,
 ) {
@@ -932,7 +940,13 @@ private fun SessionTopBar(
                 size = 42.dp,
             )
         } else {
-            Spacer(Modifier.width(4.dp))
+            RoundButton(
+                R.drawable.ic_side_panel,
+                stringResource(if (listHidden) R.string.action_show_sessions else R.string.action_hide_sessions),
+                onToggleList,
+                modifier = Modifier.floating(),
+                size = 42.dp,
+            )
         }
         Row(
             Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(Radius.card))
