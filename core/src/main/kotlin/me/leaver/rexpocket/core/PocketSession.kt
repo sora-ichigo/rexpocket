@@ -83,6 +83,7 @@ data class PocketState(
     val statusKnown: Set<String> = emptySet(),
     /** Palette-visible actions exposed by the server (`client.keymap`), such as Lua plugins like Leaf. */
     val serverActions: List<ServerAction> = emptyList(),
+    val keyBindings: List<KeyBinding> = emptyList(),
     /** Open `rex.ui` prompts waiting for an answer from this or another connected Rex app. */
     val pendingPrompts: List<ServerPrompt> = emptyList(),
 ) {
@@ -935,7 +936,7 @@ class PocketSession(
                         view = null, views = emptyMap(), blockStatus = emptyMap(),
                         directories = emptyMap(), programs = emptyMap(), titles = emptyMap(),
                         statusKnown = emptySet(), owning = false,
-                        serverActions = emptyList(), pendingPrompts = emptyList())
+                        serverActions = emptyList(), keyBindings = emptyList(), pendingPrompts = emptyList())
                 }
             }
             coroutineScope {
@@ -1202,7 +1203,7 @@ class PocketSession(
             }
             keymapHash = snapshot.hash.takeIf { it.isNotEmpty() }
             keymapInstanceId = snapshot.instanceId.takeIf { it.isNotEmpty() }
-            _state.update { it.copy(serverActions = snapshot.actions) }
+            _state.update { it.copy(serverActions = snapshot.actions, keyBindings = snapshot.bindings) }
         }
     }
 

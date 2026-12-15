@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
+import android.view.ViewTreeObserver
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -37,6 +38,17 @@ internal class TerminalImeView(context: Context, private val flushInput: ((Strin
             if (value?.session != null) syncTerminal()
         }
     var onModifiedCommit: (String) -> Boolean = { false }
+    var hardwareKeys: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) focusForKeys() else clearFocus()
+        }
+    private var kanaMode: Boolean? = null
+    private val preImeKeys = mutableSetOf<Int>()
+    private val focusWatcher = ViewTreeObserver.OnGlobalFocusChangeListener { _, focused ->
+        if (focused == null && hardwareKeys) post { if (rootView.findFocus() == null) focusForKeys() }
+    }
     private var requestedUntil = 0L
     private var line = TerminalInputLine()
     private var inBatch = false
@@ -56,6 +68,24 @@ internal class TerminalImeView(context: Context, private val flushInput: ((Strin
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) importantForContentCapture = IMPORTANT_FOR_CONTENT_CAPTURE_NO
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         isFocusableInTouchMode = true
+        showSoftInputOnFocus = false
+    }
+
+    fun focusForKeys() {
+        if (!hardwareKeys || !isAttachedToWindow || isFocused) return
+        requestedUntil = 0L
+        requestFocus()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        viewTreeObserver.addOnGlobalFocusChangeListener(focusWatcher)
+        post(::focusForKeys)
+    }
+
+    override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnGlobalFocusChangeListener(focusWatcher)
+        super.onDetachedFromWindow()
     }
 
     fun showIme() {
@@ -85,7 +115,6 @@ internal class TerminalImeView(context: Context, private val flushInput: ((Strin
             raise()
         } else if (pane != null) {
             finishInput()
-            if (pane?.hardwareKeys == true) pane?.requestFocus()
         }
     }
 
@@ -280,6 +309,43 @@ internal class TerminalImeView(context: Context, private val flushInput: ((Strin
         }
     }
 
+    override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
+        val target = pane ?: return super.onKeyPreIme(keyCode, event)
+        if (event.action == KeyEvent.ACTION_UP && preImeKeys.remove(keyCode)) {
+            target.onKeyUp(keyCode, event)
+            return true
+        }
+        if (event.action != KeyEvent.ACTION_DOWN || KeyEvent.isModifierKey(keyCode)) return super.onKeyPreIme(keyCode, event)
+        val composing = BaseInputConnection.getComposingSpanStart(editableText) >= 0
+        if (hardwareKeys && !target.capturesKeys) {
+            kanaKey(keyCode, event.scanCode)?.let { kana ->
+                kanaMode = kana
+                if (!kana && composing) finishInput()
+                return super.onKeyPreIme(keyCode, event)
+            }
+        }
+        val switchesLanguage = keyCode == KeyEvent.KEYCODE_SPACE && event.isShiftPressed
+        val chord = event.isCtrlPressed || event.isAltPressed || keyCode == KeyEvent.KEYCODE_ESCAPE
+        val terminalKey = hardwareKeys && !composing && (chord || !switchesLanguage && !typesThroughIme())
+        if (!target.capturesKeys && !terminalKey) return super.onKeyPreIme(keyCode, event)
+        if (!onKeyDown(keyCode, event)) return super.onKeyPreIme(keyCode, event)
+        preImeKeys += keyCode
+        return true
+    }
+
+    private fun kanaKey(keyCode: Int, scanCode: Int): Boolean? = when {
+        keyCode in KANA_KEYS || scanCode == SCAN_LANG1 -> true
+        keyCode in EISU_KEYS || scanCode == SCAN_LANG2 -> false
+        else -> null
+    }
+
+    private fun typesThroughIme(): Boolean = kanaMode ?: run {
+        val subtype = context.getSystemService(InputMethodManager::class.java)?.currentInputMethodSubtype
+        @Suppress("DEPRECATION")
+        val language = subtype?.languageTag?.ifEmpty { subtype.locale }.orEmpty()
+        language.take(2).lowercase() in COMPOSING_LANGUAGES
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_ENTER && event.hasNoModifiers() && pane?.session == null) {
             submit()
@@ -313,6 +379,11 @@ internal class TerminalImeView(context: Context, private val flushInput: ((Strin
     private companion object {
         const val IME_REQUEST_TIMEOUT_MS = 1_000L
         const val MAX_SURROUNDING_TEXT = 2048
+        const val SCAN_LANG1 = 122
+        const val SCAN_LANG2 = 123
+        val KANA_KEYS = setOf(KeyEvent.KEYCODE_KANA, KeyEvent.KEYCODE_KATAKANA_HIRAGANA, KeyEvent.KEYCODE_HENKAN)
+        val EISU_KEYS = setOf(KeyEvent.KEYCODE_EISU, KeyEvent.KEYCODE_MUHENKAN)
+        val COMPOSING_LANGUAGES = setOf("ja", "zh", "ko")
         const val TEXT_INPUT = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
         const val KEY_INPUT = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
     }

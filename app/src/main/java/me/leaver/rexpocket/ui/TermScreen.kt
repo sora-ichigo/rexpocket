@@ -107,6 +107,7 @@ import me.leaver.rexpocket.core.TerminalFeed
 import me.leaver.rexpocket.core.UploadPhase
 import me.leaver.rexpocket.core.WindowInfo
 import me.leaver.rexpocket.core.toProblem
+import me.leaver.rexpocket.core.sequencesFor
 
 // The terminal, built like the reference: a floating top bar that says what this is and who holds
 // it, the pane edge to edge on its own paper, and a floating dock under the thumb.
@@ -280,6 +281,10 @@ internal fun TermScreen(
         }
     }
 
+    LaunchedEffect(composeOpen, keyboard) {
+        if (!composeOpen) keyboard?.focusForKeys()
+    }
+
     val imeUp = imeShown()
 
     // Typing goes straight to the terminal, or through the optional Compose Input box when toggled.
@@ -336,6 +341,7 @@ internal fun TermScreen(
     // covers the pane no matter where the pane sits. Only the part of the keyboard above the
     // navigation bar covers the pane, and moving by more would hide rows off the top for nothing.
     val hardwareKeys = rememberHardwareKeyboard()
+    val copyModeKeys = remember(state.keyBindings) { state.keyBindings.sequencesFor("pane.copy_mode.enter") }
     val dock = keyBarShown(hardwareKeys, keyBarWithKeyboard)
     var bottomPx by remember { mutableIntStateOf(0) }
     var panePx by remember { mutableIntStateOf(0) }
@@ -383,6 +389,7 @@ internal fun TermScreen(
                         onSession = { termSession = it },
                         onKeyboard = { keyboard = it },
                         hardwareKeyboard = hardwareKeys,
+                        copyModeKeys = copyModeKeys,
                         // A horizontal swipe on the pane moves to the pane beside it, as the dots
                         // under it say there is one.
                         onSwipe = { forward ->

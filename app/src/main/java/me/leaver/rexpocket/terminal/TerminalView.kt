@@ -21,6 +21,8 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
+import me.leaver.rexpocket.core.KeyChord
+import me.leaver.rexpocket.core.KeySequenceMatcher
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -44,6 +46,9 @@ internal class TerminalView(context: Context) : View(context) {
             if (field === value) return
             val previous = field
             clearSelection()
+            copyMode = null
+            keySequence.reset()
+            withheldKeys.clear()
             field?.let {
                 it.onChanged = null
                 it.selection = null
@@ -53,7 +58,7 @@ internal class TerminalView(context: Context) : View(context) {
             dropBitmaps()
             value?.let {
                 it.onChanged = { postInvalidateOnAnimation() }
-                it.selection = { selection?.text().orEmpty() }
+                it.selection = { (copyMode?.selectedText() ?: selection?.text()).orEmpty() }
                 it.theme = theme
             }
             fitGrid()
@@ -71,6 +76,20 @@ internal class TerminalView(context: Context) : View(context) {
             session?.theme = value
             invalidate()
         }
+
+    private var copyMode: CopyMode? = null
+    private var keySequence = KeySequenceMatcher(emptyList())
+    private val withheldKeys = mutableListOf<Pair<Int, KeyEvent>>()
+
+    var copyModeKeys: List<List<KeyChord>> = emptyList()
+        set(value) {
+            if (field == value) return
+            field = value
+            keySequence = KeySequenceMatcher(value)
+            withheldKeys.clear()
+        }
+
+    val capturesKeys: Boolean get() = copyMode != null || keySequence.pending
 
     var typeface: Typeface = Typeface.MONOSPACE
         set(value) {
@@ -217,20 +236,6 @@ internal class TerminalView(context: Context) : View(context) {
         measureFont()
     }
 
-    /**
-     * True while a keyboard other than the screen's is attached. The pane then takes the focus - it
-     * is not a text editor, so nothing raises the screen keyboard for it - and the keys a desk
-     * keyboard sends come straight here, without a tap on the pane first.
-     */
-    var hardwareKeys: Boolean = false
-        set(value) {
-            if (field == value) return
-            field = value
-            isFocusable = value
-            isFocusableInTouchMode = value
-            if (!value) clearFocus()
-        }
-
     // ---- Layout ----------------------------------------------------------------------------
 
     private fun measureFont() {
@@ -290,6 +295,7 @@ internal class TerminalView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val frame = selection?.frame ?: currentFrame()
+        followCopyCursor(frame)
         canvas.drawColor(frame?.background ?: theme.background)
         if (frame == null) return
         reportContentBounds(frame)
@@ -302,7 +308,8 @@ internal class TerminalView(context: Context) : View(context) {
         drawImages(canvas, frame, images, TerminalImage.LAYER_BELOW_TEXT)
         for (row in 0 until rows) drawText(canvas, frame, row, columns)
         drawImages(canvas, frame, images, TerminalImage.LAYER_ABOVE_TEXT)
-        if (selection == null) drawCursor(canvas, frame)
+        val copy = copyMode
+        if (copy != null) drawCopyCursor(canvas, frame, copy) else if (selection == null) drawCursor(canvas, frame)
         drawHandles(canvas)
         drawScrollbar(canvas, frame)
     }
@@ -356,6 +363,7 @@ internal class TerminalView(context: Context) : View(context) {
     }
 
     private fun selected(column: Int, row: Int): Boolean {
+        copyMode?.let { copy -> return currentFrame()?.let { copy.selected(it, column, row) } == true }
         val s = selection ?: return false
         val from = s.first
         val to = s.last
@@ -489,6 +497,34 @@ internal class TerminalView(context: Context) : View(context) {
         if (flags and TerminalFrame.FLAG_STRIKETHROUGH != 0) canvas.drawLine(left, top + cellHeight / 2, right, top + cellHeight / 2, stroke)
     }
 
+    private fun followCopyCursor(frame: TerminalFrame?) {
+        val copy = copyMode ?: return
+        if (frame == null || !copy.fits(frame)) {
+            post { if (copyMode === copy) exitCopyMode() }
+        } else if (copy.cursor.row - frame.scrollOffset !in 0 until frame.rows) {
+            post { if (copyMode === copy) copy.reveal() }
+        }
+    }
+
+    private fun drawCopyCursor(canvas: Canvas, frame: TerminalFrame, copy: CopyMode) {
+        val column = copy.cursor.column
+        val row = copy.cursor.row - frame.scrollOffset
+        if (column in 0 until frame.columns && row in 0 until frame.rows) {
+            val i = frame.index(column, row)
+            fill.color = theme.cursor
+            canvas.drawRect(x(column), row * cellHeight, x(column + max(1, frame.width(i))), (row + 1) * cellHeight, fill)
+            if (!frame.isBlank(i)) drawGlyph(canvas, frame, i, column, row, frame.background)
+        }
+        val label = " COPY ${copy.cursor.row + 1}/${frame.scrollTotal} "
+        val left = width - bold.measureText(label)
+        val top = if (row == 0) cellHeight else 0f
+        fill.color = theme.cursor
+        canvas.drawRect(left, top, width.toFloat(), top + cellHeight, fill)
+        bold.color = frame.background
+        bold.alpha = 255
+        canvas.drawText(label, left, top + baseline, bold)
+    }
+
     private fun drawCursor(canvas: Canvas, frame: TerminalFrame) {
         if (frame.cursorX < 0 || frame.cursorY < 0 || frame.cursorX >= frame.columns || frame.cursorY >= frame.rows) return
         val i = frame.index(frame.cursorX, frame.cursorY)
@@ -602,6 +638,11 @@ internal class TerminalView(context: Context) : View(context) {
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_SCROLL && selection == null) {
             val lines = (-event.getAxisValue(MotionEvent.AXIS_VSCROLL) * WHEEL_LINES).roundToInt()
+            copyMode?.let {
+                it.moveRows(lines)
+                invalidate()
+                return true
+            }
             if (lines != 0) {
                 val (column, row) = cellAt(event.x, event.y)
                 scrollLines(lines, column, row)
@@ -615,6 +656,7 @@ internal class TerminalView(context: Context) : View(context) {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (selection != null) return selectionEvent(event)
+        if (copyMode != null && event.actionMasked == MotionEvent.ACTION_DOWN) exitCopyMode()
         touchX = event.x
         touchY = event.y
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -752,16 +794,11 @@ internal class TerminalView(context: Context) : View(context) {
         super.onDetachedFromWindow()
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        // A desk keyboard types here, and the pane is the only view that can take the keys for it.
-        if (hardwareKeys) requestFocus()
-    }
-
     // ---- Keys and text ---------------------------------------------------------------------
 
     /** Types text the keyboard committed. */
     fun sendText(text: CharSequence) {
+        if (text.isNotEmpty() && copyMode != null) exitCopyMode()
         session?.sendText(text)
     }
 
@@ -772,7 +809,90 @@ internal class TerminalView(context: Context) : View(context) {
         invalidate()
     }
 
+    fun enterCopyMode() {
+        val active = session ?: return
+        clearSelection()
+        scroller.abortAnimation()
+        copyMode = CopyMode.start(active)
+        invalidate()
+    }
+
+    private fun exitCopyMode() {
+        val copy = copyMode ?: return
+        copyMode = null
+        copy.restoreScroll()
+        invalidate()
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        copyMode?.let { return copyModeKey(it, keyCode, event) }
+        if (session == null || copyModeKeys.isEmpty()) return typeKey(keyCode, event)
+        if (KeyEvent.isModifierKey(keyCode)) return typeKey(keyCode, event)
+        if (keySequence.pending) {
+            if (event.repeatCount > 0) return true
+            if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                keySequence.reset()
+                withheldKeys.clear()
+                handled.add(keyCode)
+                return true
+            }
+        }
+        val chord = chordOf(event)
+        when (if (chord == null) KeySequenceMatcher.Match.None else keySequence.press(chord)) {
+            KeySequenceMatcher.Match.Partial -> {
+                withheldKeys += keyCode to KeyEvent(event)
+                handled.add(keyCode)
+                return true
+            }
+            KeySequenceMatcher.Match.Complete -> {
+                withheldKeys.clear()
+                handled.add(keyCode)
+                enterCopyMode()
+                return true
+            }
+            KeySequenceMatcher.Match.None -> {
+                keySequence.reset()
+                val withheld = withheldKeys.toList()
+                withheldKeys.clear()
+                withheld.forEach { (code, key) -> typeKey(code, key) }
+                return typeKey(keyCode, event)
+            }
+        }
+    }
+
+    private fun chordOf(event: KeyEvent): KeyChord? {
+        val point = event.getUnicodeChar(0)
+        if (point <= ' '.code || point and COMBINING_ACCENT != 0) return null
+        val mods = buildSet {
+            if (event.isShiftPressed) add("shift")
+            if (event.isCtrlPressed) add("ctrl")
+            if (event.isAltPressed) add("alt")
+            if (event.isMetaPressed) add("super")
+        }
+        return KeyChord(String(Character.toChars(point)).lowercase(), mods)
+    }
+
+    private fun copyModeKey(copy: CopyMode, keyCode: Int, event: KeyEvent): Boolean {
+        if (KeyEvent.isModifierKey(keyCode)) return false
+        if (event.isSystem && keyCode != KeyEvent.KEYCODE_BACK) return false
+        handled.add(keyCode)
+        if (event.isAltPressed || event.isMetaPressed) return true
+        val chord = KeyEvent.META_CTRL_MASK or KeyEvent.META_ALT_MASK or KeyEvent.META_META_MASK
+        when (val result = copy.key(keyCode, event.getUnicodeChar(event.metaState and chord.inv()), event.isCtrlPressed)) {
+            CopyMode.Result.Stay -> invalidate()
+            CopyMode.Result.Exit -> exitCopyMode()
+            is CopyMode.Result.Copy -> {
+                if (result.text.isNotEmpty()) {
+                    context.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("Terminal selection", result.text))
+                }
+                exitCopyMode()
+            }
+        }
+        return true
+    }
+
+    private fun typeKey(keyCode: Int, event: KeyEvent): Boolean {
         val active = session ?: return false
         if (event.isShiftPressed && (keyCode == KeyEvent.KEYCODE_PAGE_UP || keyCode == KeyEvent.KEYCODE_PAGE_DOWN)) {
             val rows = currentFrame()?.rows ?: return false

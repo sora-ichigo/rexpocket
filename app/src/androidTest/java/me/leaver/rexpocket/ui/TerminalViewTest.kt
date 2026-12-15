@@ -15,6 +15,7 @@ import me.leaver.rexpocket.terminal.TerminalSession
 import me.leaver.rexpocket.terminal.TerminalTheme
 import me.leaver.rexpocket.terminal.TerminalView
 import org.junit.After
+import me.leaver.rexpocket.core.KeyChord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -216,6 +217,40 @@ class TerminalViewTest {
         onMain { assertTrue(view.onKeyDown(android.view.KeyEvent.KEYCODE_DPAD_UP, key(android.view.KeyEvent.KEYCODE_DPAD_UP))) }
 
         assertEquals("\u001b[A\u001bOA", sent.toString())
+    }
+
+    private fun press(code: Int, meta: Int = 0) = onMain {
+        view.onKeyDown(code, android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, code, 0, meta))
+    }
+
+    @Test
+    fun theConfiguredKeysEnterCopyModeAndItsKeysStayOutOfTheProgram() {
+        feed("alpha beta")
+        val ctrl = android.view.KeyEvent.META_CTRL_ON
+        onMain { view.copyModeKeys = listOf(listOf(KeyChord.parse("ctrl+t"), KeyChord.parse("["))) }
+
+        press(android.view.KeyEvent.KEYCODE_T, ctrl)
+        press(android.view.KeyEvent.KEYCODE_LEFT_BRACKET)
+        assertTrue(onMainResult { view.capturesKeys })
+        press(android.view.KeyEvent.KEYCODE_0)
+        press(android.view.KeyEvent.KEYCODE_V)
+        press(android.view.KeyEvent.KEYCODE_E)
+        val picture = render()
+        assertEquals("alpha", onMainResult { session.selectionText() })
+        assertEquals(theme.selection, picture.getPixel(1, 1))
+        press(android.view.KeyEvent.KEYCODE_Y)
+
+        assertEquals("", sent.toString())
+        assertFalse(onMainResult { view.capturesKeys })
+    }
+
+    @Test
+    fun keysThatDoNotCompleteTheSequenceReachTheProgram() {
+        onMain { view.copyModeKeys = listOf(listOf(KeyChord.parse("ctrl+t"), KeyChord.parse("["))) }
+        press(android.view.KeyEvent.KEYCODE_T, android.view.KeyEvent.META_CTRL_ON)
+        assertEquals("", sent.toString())
+        press(android.view.KeyEvent.KEYCODE_V)
+        assertEquals("\u0014v", sent.toString())
     }
 
     // ---- Gestures -----------------------------------------------------------------------
