@@ -44,7 +44,7 @@ internal class TerminalImeView(context: Context, private val flushInput: ((Strin
             field = value
             if (value) focusForKeys() else clearFocus()
         }
-    private var kanaMode: Boolean? = null
+    private val kanaMode = KanaMode()
     private val preImeKeys = mutableSetOf<Int>()
     private val focusWatcher = ViewTreeObserver.OnGlobalFocusChangeListener { _, focused ->
         if (focused == null && hardwareKeys) post { if (rootView.findFocus() == null) focusForKeys() }
@@ -319,14 +319,19 @@ internal class TerminalImeView(context: Context, private val flushInput: ((Strin
         val composing = BaseInputConnection.getComposingSpanStart(editableText) >= 0
         if (hardwareKeys && !target.capturesKeys) {
             kanaKey(keyCode, event.scanCode)?.let { kana ->
-                kanaMode = kana
+                kanaMode.choose(kana, imeLanguage())
                 if (!kana && composing) finishInput()
+                return super.onKeyPreIme(keyCode, event)
+            }
+            if (togglesKana(keyCode, event)) {
+                if (event.repeatCount == 0) kanaMode.toggle(imeLanguage())
+                if (composing) finishInput()
                 return super.onKeyPreIme(keyCode, event)
             }
         }
         val switchesLanguage = keyCode == KeyEvent.KEYCODE_SPACE && event.isShiftPressed
         val chord = event.isCtrlPressed || event.isAltPressed || keyCode == KeyEvent.KEYCODE_ESCAPE
-        val terminalKey = hardwareKeys && !composing && (chord || !switchesLanguage && !typesThroughIme())
+        val terminalKey = hardwareKeys && !composing && (chord || !switchesLanguage && !kanaMode.isOn(imeLanguage()))
         if (!target.capturesKeys && !terminalKey) return super.onKeyPreIme(keyCode, event)
         if (!onKeyDown(keyCode, event)) return super.onKeyPreIme(keyCode, event)
         preImeKeys += keyCode
@@ -339,14 +344,17 @@ internal class TerminalImeView(context: Context, private val flushInput: ((Strin
         else -> null
     }
 
-    private fun typesThroughIme(): Boolean = kanaMode ?: run {
+    private fun togglesKana(keyCode: Int, event: KeyEvent): Boolean =
+        keyCode == KeyEvent.KEYCODE_SPACE && event.isCtrlPressed && !event.isAltPressed && !event.isShiftPressed && !event.isMetaPressed
+
+    private fun imeLanguage(): String {
         val subtype = context.getSystemService(InputMethodManager::class.java)?.currentInputMethodSubtype
         @Suppress("DEPRECATION")
-        val language = subtype?.languageTag?.ifEmpty { subtype.locale }.orEmpty()
-        language.take(2).lowercase() in COMPOSING_LANGUAGES
+        return subtype?.languageTag?.ifEmpty { subtype.locale }.orEmpty().take(2).lowercase()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (hardwareKeys && pane?.capturesKeys != true && togglesKana(keyCode, event)) return true
         if (keyCode == KeyEvent.KEYCODE_ENTER && event.hasNoModifiers() && pane?.session == null) {
             submit()
             return true
@@ -383,7 +391,6 @@ internal class TerminalImeView(context: Context, private val flushInput: ((Strin
         const val SCAN_LANG2 = 123
         val KANA_KEYS = setOf(KeyEvent.KEYCODE_KANA, KeyEvent.KEYCODE_KATAKANA_HIRAGANA, KeyEvent.KEYCODE_HENKAN)
         val EISU_KEYS = setOf(KeyEvent.KEYCODE_EISU, KeyEvent.KEYCODE_MUHENKAN)
-        val COMPOSING_LANGUAGES = setOf("ja", "zh", "ko")
         const val TEXT_INPUT = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
         const val KEY_INPUT = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
     }
