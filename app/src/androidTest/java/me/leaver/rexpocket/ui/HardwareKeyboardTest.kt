@@ -13,7 +13,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import me.leaver.rexpocket.MainActivity
+import me.leaver.rexpocket.core.COPY_MODE_ACTION
+import me.leaver.rexpocket.core.KeyBinding
 import me.leaver.rexpocket.core.KeyChord
+import me.leaver.rexpocket.core.terminalBindings
 import me.leaver.rexpocket.terminal.TerminalSession
 import me.leaver.rexpocket.terminal.TerminalView
 import org.junit.After
@@ -135,12 +138,40 @@ class HardwareKeyboardTest {
     @Test
     fun copyModeTakesItsKeysBeforeTheInputMethod() {
         session.feedOutput("alpha beta".toByteArray())
-        onMain { pane.copyModeKeys = listOf(listOf(KeyChord.parse("ctrl+t"), KeyChord.parse("["))) }
+        onMain { pane.keyBindings = listOf(KeyBinding(listOf(KeyChord.parse("ctrl+t"), KeyChord.parse("[")), COPY_MODE_ACTION)) }
         chord(KeyEvent.KEYCODE_T, KeyEvent.META_CTRL_ON)
         key(KeyEvent.KEYCODE_LEFT_BRACKET)
         instrumentation.sendStringSync("0ve")
         eventually("the selection") { session.selectionText() == "alpha" }
         assertEquals("", sent.toString())
+    }
+
+    @Test
+    fun navigationKeysReachTheAppAndNotTheProgramInEitherLanguage() {
+        val actions = mutableListOf<String>()
+        val configured = listOf(KeyBinding(listOf(KeyChord.parse("ctrl+t"), KeyChord.parse("h")), "pane.focus.left"))
+        onMain {
+            pane.keyBindings = configured.terminalBindings()
+            pane.onKeyAction = { actions += it }
+        }
+        val expected = listOf("client.tab.previous", "client.tab.next", "pane.focus.right", "client.tab.next", "pane.focus.left")
+        for (language in listOf(KeyEvent.KEYCODE_EISU, KeyEvent.KEYCODE_KANA)) {
+            key(language)
+            onMain { actions.clear() }
+            preIme(KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.META_META_ON or KeyEvent.META_SHIFT_ON)
+            preIme(KeyEvent.KEYCODE_RIGHT_BRACKET, KeyEvent.META_META_ON or KeyEvent.META_SHIFT_ON)
+            preIme(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_META_ON or KeyEvent.META_ALT_ON)
+            preIme(KeyEvent.KEYCODE_TAB, KeyEvent.META_CTRL_ON)
+            preIme(KeyEvent.KEYCODE_T, KeyEvent.META_CTRL_ON)
+            preIme(KeyEvent.KEYCODE_H, 0)
+            assertEquals(expected, onMainResult { actions.toList() })
+        }
+        assertEquals("", sent.toString())
+    }
+
+    private fun preIme(code: Int, meta: Int) = onMain {
+        assertTrue(keyboard.onKeyPreIme(code, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta)))
+        keyboard.onKeyPreIme(code, KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
     }
 
     @Test

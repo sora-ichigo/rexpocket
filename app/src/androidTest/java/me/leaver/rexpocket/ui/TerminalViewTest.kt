@@ -15,6 +15,8 @@ import me.leaver.rexpocket.terminal.TerminalSession
 import me.leaver.rexpocket.terminal.TerminalTheme
 import me.leaver.rexpocket.terminal.TerminalView
 import org.junit.After
+import me.leaver.rexpocket.core.COPY_MODE_ACTION
+import me.leaver.rexpocket.core.KeyBinding
 import me.leaver.rexpocket.core.KeyChord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -227,7 +229,7 @@ class TerminalViewTest {
     fun theConfiguredKeysEnterCopyModeAndItsKeysStayOutOfTheProgram() {
         feed("alpha beta")
         val ctrl = android.view.KeyEvent.META_CTRL_ON
-        onMain { view.copyModeKeys = listOf(listOf(KeyChord.parse("ctrl+t"), KeyChord.parse("["))) }
+        onMain { view.keyBindings = listOf(KeyBinding(listOf(KeyChord.parse("ctrl+t"), KeyChord.parse("[")), COPY_MODE_ACTION)) }
 
         press(android.view.KeyEvent.KEYCODE_T, ctrl)
         press(android.view.KeyEvent.KEYCODE_LEFT_BRACKET)
@@ -246,7 +248,7 @@ class TerminalViewTest {
 
     @Test
     fun keysThatDoNotCompleteTheSequenceReachTheProgram() {
-        onMain { view.copyModeKeys = listOf(listOf(KeyChord.parse("ctrl+t"), KeyChord.parse("["))) }
+        onMain { view.keyBindings = listOf(KeyBinding(listOf(KeyChord.parse("ctrl+t"), KeyChord.parse("[")), COPY_MODE_ACTION)) }
         press(android.view.KeyEvent.KEYCODE_T, android.view.KeyEvent.META_CTRL_ON)
         assertEquals("", sent.toString())
         press(android.view.KeyEvent.KEYCODE_V)

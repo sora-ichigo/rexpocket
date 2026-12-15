@@ -32,7 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import me.leaver.rexpocket.R
-import me.leaver.rexpocket.core.KeyChord
+import me.leaver.rexpocket.core.KeyBinding
 import me.leaver.rexpocket.core.TerminalFeed
 import me.leaver.rexpocket.diagnostics.Diagnostics
 import me.leaver.rexpocket.terminal.SnapshotStream
@@ -79,7 +79,8 @@ internal fun TerminalPane(
     onKeyboard: (TerminalImeView?) -> Unit = {},
     /** True while a keyboard other than the screen's is attached: the pane keeps the focus then. */
     hardwareKeyboard: Boolean = false,
-    copyModeKeys: List<List<KeyChord>> = emptyList(),
+    keyBindings: List<KeyBinding> = emptyList(),
+    onKeyAction: (String) -> Unit = {},
     /** A horizontal swipe across the pane: forward means towards the next pane. */
     onSwipe: ((forward: Boolean) -> Unit)? = null,
     /** Reported when the lowest visible row with content or the cell height changes. */
@@ -101,6 +102,7 @@ internal fun TerminalPane(
     val currentTyped = rememberUpdatedState(onTyped)
     val currentLink = rememberUpdatedState(onLink)
     val currentResize = rememberUpdatedState(onResize)
+    val currentKeyAction = rememberUpdatedState(onKeyAction)
     val currentSwipe = rememberUpdatedState(onSwipe)
     val currentContentBounds = rememberUpdatedState(onContentBounds)
     val currentKeyboard = rememberUpdatedState(onKeyboard)
@@ -163,6 +165,7 @@ internal fun TerminalPane(
             // A horizontal swipe moves between the panes of a split, which is what the dots under
             // the card promise. Vertical drags stay the pane's own: history, or the program's wheel.
             view.onSwipe = { forward -> currentSwipe.value?.invoke(forward) }
+            view.onKeyAction = { action -> currentKeyAction.value(action) }
             view.onContentBoundsChanged = { bottomRow, cellHeightPx ->
                 currentContentBounds.value(bottomRow, cellHeightPx)
             }
@@ -190,7 +193,7 @@ internal fun TerminalPane(
                 view.theme = theme
                 view.typeface = terminalTypeface
                 view.fontSizeSp = 12f * fontScale
-                view.copyModeKeys = copyModeKeys
+                view.keyBindings = keyBindings
                 view.session = session
             },
         )
