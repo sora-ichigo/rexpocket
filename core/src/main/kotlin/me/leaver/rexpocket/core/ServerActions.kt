@@ -37,6 +37,7 @@ data class KeymapSnapshot(
     val actions: List<ServerAction>,
     val hash: String,
     val instanceId: String,
+    val bindings: List<KeyBinding> = emptyList(),
 )
 
 enum class PromptKind { Input, Pick }
@@ -122,7 +123,7 @@ fun parseKeymapSnapshot(obj: JSONObject): KeymapSnapshot {
             )
         }
     }
-    return KeymapSnapshot(actions = actions, hash = hash, instanceId = instanceId)
+    return KeymapSnapshot(actions = actions, hash = hash, instanceId = instanceId, bindings = parseKeyBindings(obj))
 }
 
 private fun parseRequiredArgs(schema: JSONObject?): List<ServerActionArg> {

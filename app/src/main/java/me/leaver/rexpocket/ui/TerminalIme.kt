@@ -280,6 +280,15 @@ internal class TerminalImeView(context: Context, private val flushInput: ((Strin
         }
     }
 
+    override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
+        val target = pane?.takeIf { it.capturesKeys } ?: return super.onKeyPreIme(keyCode, event)
+        return when (event.action) {
+            KeyEvent.ACTION_DOWN -> target.onKeyDown(keyCode, event)
+            KeyEvent.ACTION_UP -> target.onKeyUp(keyCode, event)
+            else -> false
+        }
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_ENTER && event.hasNoModifiers() && pane?.session == null) {
             submit()

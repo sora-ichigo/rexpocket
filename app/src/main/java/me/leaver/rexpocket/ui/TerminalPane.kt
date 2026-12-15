@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import me.leaver.rexpocket.R
+import me.leaver.rexpocket.core.KeyChord
 import me.leaver.rexpocket.core.TerminalFeed
 import me.leaver.rexpocket.diagnostics.Diagnostics
 import me.leaver.rexpocket.terminal.SnapshotStream
@@ -78,6 +79,7 @@ internal fun TerminalPane(
     onKeyboard: (TerminalImeView?) -> Unit = {},
     /** True while a keyboard other than the screen's is attached: the pane keeps the focus then. */
     hardwareKeyboard: Boolean = false,
+    copyModeKeys: List<List<KeyChord>> = emptyList(),
     /** A horizontal swipe across the pane: forward means towards the next pane. */
     onSwipe: ((forward: Boolean) -> Unit)? = null,
     /** Reported when the lowest visible row with content or the cell height changes. */
@@ -194,6 +196,7 @@ internal fun TerminalPane(
                 view.typeface = terminalTypeface
                 view.fontSizeSp = 12f * fontScale
                 view.hardwareKeys = hardwareKeyboard
+                view.copyModeKeys = copyModeKeys
                 view.session = session
             },
         )
