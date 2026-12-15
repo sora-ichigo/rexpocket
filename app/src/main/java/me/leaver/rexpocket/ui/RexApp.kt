@@ -91,7 +91,13 @@ fun RexPocketApp(model: RexViewModel) {
     val updateChannel by model.updateChannel.collectAsState()
     val context = LocalContext.current
     var listHidden by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(route) { if (route != Route.Term) listHidden = false }
+    var fullScreen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(route) {
+        if (route != Route.Term) {
+            listHidden = false
+            fullScreen = false
+        }
+    }
     var tailscaleOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var creatingHost by remember { mutableStateOf(false) }
@@ -147,6 +153,9 @@ fun RexPocketApp(model: RexViewModel) {
     RexTheme(designMode, terminalThemePreset) {
         Box(Modifier.fillMaxSize().background(Colors.bg)) {
             val window = windowSize()
+            val layout = layoutFor(window, hasHosts = hosts.isNotEmpty(), terminalOpen = route == Route.Term)
+            val immersive = terminalFullScreen(fullScreen, layout, terminalOpen = route == Route.Term)
+            SystemBarsHidden(immersive)
             // A tablet or a desk window keeps the list beside the pane: a session or a tab is
             // switched without leaving the terminal it was showing. With nothing open, the pane
             // side says so and waits for a pick.
@@ -207,6 +216,8 @@ fun RexPocketApp(model: RexViewModel) {
                     embedded = embedded,
                     listHidden = listHidden,
                     onToggleList = { listHidden = !listHidden },
+                    fullScreen = immersive,
+                    onToggleFullScreen = { fullScreen = !fullScreen },
                     hostLabel = hostLabel,
                     paneHint = paneHint,
                     keyBarWithKeyboard = keyBar,
@@ -241,12 +252,12 @@ fun RexPocketApp(model: RexViewModel) {
                     },
                 ) }
             }
-            when (layoutFor(window, hasHosts = hosts.isNotEmpty(), terminalOpen = route == Route.Term)) {
+            when (layout) {
                 WindowLayout.ListDetail -> BoxWithConstraints(Modifier.fillMaxSize()) {
                     val list = listPaneWidth(maxWidth)
                     val open = route == Route.Term
                     Row(Modifier.fillMaxSize()) {
-                        if (listBesidePane(listHidden, open)) {
+                        if (listBesidePane(listHidden || immersive, open)) {
                             Box(Modifier.width(list).fillMaxHeight()) { home(open) }
                             Box(Modifier.width(1.dp).fillMaxHeight().background(Colors.line))
                         }

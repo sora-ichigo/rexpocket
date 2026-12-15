@@ -157,6 +157,8 @@
     <string name="action_back">返回</string>
     <string name="action_hide_sessions">隐藏会话列表</string>
     <string name="action_show_sessions">显示会话列表</string>
+    <string name="action_full_screen">全屏</string>
+    <string name="action_exit_full_screen">退出全屏</string>
     <string name="action_disconnect">断开连接</string>
     <string name="action_search">搜索</string>
     <string name="settings">设置</string>

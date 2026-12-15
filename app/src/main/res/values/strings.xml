@@ -158,6 +158,8 @@
     <string name="action_back">Back</string>
     <string name="action_hide_sessions">Hide sessions</string>
     <string name="action_show_sessions">Show sessions</string>
+    <string name="action_full_screen">Full screen</string>
+    <string name="action_exit_full_screen">Exit full screen</string>
     <string name="action_disconnect">Disconnect</string>
     <string name="action_search">Search</string>
     <string name="settings">Settings</string>
