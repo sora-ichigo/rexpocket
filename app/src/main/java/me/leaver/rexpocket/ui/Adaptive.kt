@@ -83,6 +83,11 @@ internal fun layoutFor(size: WindowSize, hasHosts: Boolean, terminalOpen: Boolea
     else -> WindowLayout.OneColumn
 }
 
+internal fun listBesidePane(listHidden: Boolean, terminalOpen: Boolean): Boolean = !listHidden || !terminalOpen
+
+internal fun terminalFullScreen(requested: Boolean, layout: WindowLayout, terminalOpen: Boolean): Boolean =
+    requested && terminalOpen && layout == WindowLayout.ListDetail
+
 /** The widest a terminal's dock is drawn: one hand's reach, however wide the window is. */
 internal val DOCK_MAX = 720.dp
 

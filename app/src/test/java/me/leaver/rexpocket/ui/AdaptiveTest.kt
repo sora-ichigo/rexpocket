@@ -59,4 +59,29 @@ class AdaptiveTest {
         assertEquals(420.dp, listPaneWidth(2560.dp))
         assertEquals(320.dp, listPaneWidth(600.dp))
     }
+
+    @Test
+    fun `the list stands beside the pane until it is hidden for the terminal`() {
+        assertEquals(true, listBesidePane(listHidden = false, terminalOpen = true))
+        assertEquals(false, listBesidePane(listHidden = true, terminalOpen = true))
+    }
+
+    @Test
+    fun `a hidden list comes back when there is no terminal to give the room to`() {
+        assertEquals(true, listBesidePane(listHidden = true, terminalOpen = false))
+        assertEquals(true, listBesidePane(listHidden = false, terminalOpen = false))
+    }
+
+    @Test
+    fun `a terminal beside the list can take the whole screen`() {
+        assertEquals(true, terminalFullScreen(requested = true, layout = WindowLayout.ListDetail, terminalOpen = true))
+        assertEquals(false, terminalFullScreen(requested = false, layout = WindowLayout.ListDetail, terminalOpen = true))
+    }
+
+    @Test
+    fun `full screen waits for a terminal and leaves one column as it is`() {
+        assertEquals(false, terminalFullScreen(requested = true, layout = WindowLayout.ListDetail, terminalOpen = false))
+        assertEquals(false, terminalFullScreen(requested = true, layout = WindowLayout.OneColumn, terminalOpen = true))
+        assertEquals(false, terminalFullScreen(requested = true, layout = WindowLayout.CappedColumn, terminalOpen = false))
+    }
 }

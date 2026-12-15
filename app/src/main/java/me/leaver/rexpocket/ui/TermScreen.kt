@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -182,6 +183,10 @@ internal fun TermScreen(
     keyBarAlt: Boolean = false,
     /** True when this pane shares the window with the list, which is then the way back. */
     embedded: Boolean = false,
+    listHidden: Boolean = false,
+    onToggleList: () -> Unit = {},
+    fullScreen: Boolean = false,
+    onToggleFullScreen: () -> Unit = {},
     /** Display label of the host this terminal belongs to, shown in the session grid switcher. */
     hostLabel: String? = null,
     /** True just after the shown pane changed: draw where the pane sits in its tab for a moment. */
@@ -302,7 +307,11 @@ internal fun TermScreen(
 
     // Close compose input first on Back; otherwise leave the terminal.
     BackHandler(onBack = {
-        if (composeOpen) composeOpen = false else onBack()
+        when {
+            composeOpen -> composeOpen = false
+            fullScreen -> onToggleFullScreen()
+            else -> onBack()
+        }
     })
 
     // The keyboard belongs to the pane that is on screen: leaving the terminal drops it, so the
@@ -339,16 +348,21 @@ internal fun TermScreen(
 
     Box(Modifier.fillMaxSize().background(Colors.terminal).statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.fillMaxSize().padding(bottom = with(density) { bottomPx.toDp() })) {
-            SessionTopBar(
-                state = state,
-                view = view,
-                tab = tab,
-                status = status,
-                onBack = onBack,
-                showBack = !embedded,
-                onNavigate = { if (view != null) sheet = Sheet.Navigator },
-                onMore = { sheet = Sheet.Actions },
-            )
+            if (!fullScreen) {
+                SessionTopBar(
+                    state = state,
+                    view = view,
+                    tab = tab,
+                    status = status,
+                    onBack = onBack,
+                    showBack = !embedded,
+                    listHidden = listHidden,
+                    onToggleList = onToggleList,
+                    onFullScreen = onToggleFullScreen,
+                    onNavigate = { if (view != null) sheet = Sheet.Navigator },
+                    onMore = { sheet = Sheet.Actions },
+                )
+            }
             TermBanner(state, onRetry = onRetry, onDismiss = onDismissNotice)
             // The pane sits on its own paper: white in the day, the page at night, edge to edge, the
             // way a terminal fills the screen.
@@ -435,7 +449,7 @@ internal fun TermScreen(
                             onSend = { sendComposed(composeDraft) },
                         )
                     }
-                } else if (panes.size > 1) {
+                } else if (!fullScreen && panes.size > 1) {
                     Box(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = if (showKeyBar) 0.dp else 10.dp),
                         contentAlignment = Alignment.Center,
@@ -453,7 +467,7 @@ internal fun TermScreen(
                             onKeyboard = { toggleKeyboard() },
                         )
                     }
-                } else if (!showKeyBar) {
+                } else if (!fullScreen && !showKeyBar) {
                     // Clean minimal floating controls when the keyboard is down (aligned with Rex iOS).
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -524,6 +538,16 @@ internal fun TermScreen(
                     }
                 }
             }
+        }
+        if (fullScreen) {
+            RoundButton(
+                R.drawable.ic_fullscreen_exit,
+                stringResource(R.string.action_exit_full_screen),
+                onToggleFullScreen,
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).alpha(0.55f).floating(),
+                size = 36.dp,
+                iconSize = 18.dp,
+            )
         }
     }
 
@@ -908,6 +932,9 @@ private fun SessionTopBar(
     onBack: () -> Unit,
     /** False while the list stands beside this pane: there the pane has no way back to leave. */
     showBack: Boolean,
+    listHidden: Boolean,
+    onToggleList: () -> Unit,
+    onFullScreen: () -> Unit,
     onNavigate: () -> Unit,
     onMore: () -> Unit,
 ) {
@@ -932,7 +959,13 @@ private fun SessionTopBar(
                 size = 42.dp,
             )
         } else {
-            Spacer(Modifier.width(4.dp))
+            RoundButton(
+                R.drawable.ic_side_panel,
+                stringResource(if (listHidden) R.string.action_show_sessions else R.string.action_hide_sessions),
+                onToggleList,
+                modifier = Modifier.floating(),
+                size = 42.dp,
+            )
         }
         Row(
             Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(Radius.card))
@@ -976,6 +1009,16 @@ private fun SessionTopBar(
                     Glyph(R.drawable.ic_expand, Colors.muted, size = 18.dp)
                 }
             }
+        }
+        if (!showBack) {
+            RoundButton(
+                R.drawable.ic_fullscreen,
+                stringResource(R.string.action_full_screen),
+                onFullScreen,
+                modifier = Modifier.floating(),
+                size = 42.dp,
+            )
+            Spacer(Modifier.width(8.dp))
         }
         RoundButton(
             R.drawable.ic_more,
