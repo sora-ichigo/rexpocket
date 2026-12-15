@@ -281,6 +281,10 @@ internal fun TermScreen(
         }
     }
 
+    LaunchedEffect(composeOpen, keyboard) {
+        if (!composeOpen) keyboard?.focusForKeys()
+    }
+
     val imeUp = imeShown()
 
     // Typing goes straight to the terminal, or through the optional Compose Input box when toggled.

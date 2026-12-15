@@ -168,16 +168,11 @@ internal fun TerminalPane(
             }
         }
     }
-    // With a keyboard on the desk the pane holds the focus itself, so its keys reach the program
-    // without the screen keyboard having to be raised first. The screen keyboard's turn comes from
-    // a tap on the pane, which still moves the focus to its own view.
-    LaunchedEffect(hardwareKeyboard) {
-        if (hardwareKeyboard && !keyboard.hasFocus()) pane.requestFocus()
-    }
     // A tap on the pane is a tap on its text: it raises the keyboard, which the pane never asks for
     // itself - it is no text editor, and its input connection would answer with no text type at all.
     SideEffect {
         keyboard.pane = pane
+        keyboard.hardwareKeys = hardwareKeyboard
         keyboard.onModifiedCommit = { text -> currentTyped.value(text.toByteArray(Charsets.UTF_8), input::flush) }
         pane.onTap = { keyboard.showIme() }
     }
@@ -195,7 +190,6 @@ internal fun TerminalPane(
                 view.theme = theme
                 view.typeface = terminalTypeface
                 view.fontSizeSp = 12f * fontScale
-                view.hardwareKeys = hardwareKeyboard
                 view.copyModeKeys = copyModeKeys
                 view.session = session
             },
