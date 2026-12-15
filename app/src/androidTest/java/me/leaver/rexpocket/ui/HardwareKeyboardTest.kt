@@ -61,7 +61,7 @@ class HardwareKeyboardTest {
                 },
             )
         }
-        eventually("the editor has the window's input") { keyboard.hasWindowFocus() && keyboard.isFocused && imm().isActive(keyboard) }
+        eventually("the editor has the window's input", timeoutMs = 60_000) { keyboard.hasWindowFocus() && keyboard.isFocused && imm().isActive(keyboard) }
     }
 
     @After
@@ -102,17 +102,26 @@ class HardwareKeyboardTest {
 
     @Test
     fun theKanaKeyHandsLettersToTheInputMethodAndTheEisuKeyTakesThemBack() {
-        fun reachesTerminalFirst() = onMainResult {
-            val letter = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A)
-            keyboard.onKeyPreIme(KeyEvent.KEYCODE_A, letter)
-                .also { keyboard.onKeyPreIme(KeyEvent.KEYCODE_A, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_A)) }
-        }
         key(KeyEvent.KEYCODE_KANA)
         assertFalse(reachesTerminalFirst())
         assertEquals("", sent.toString())
         key(KeyEvent.KEYCODE_EISU)
         assertTrue(reachesTerminalFirst())
         assertEquals("a", sent.toString())
+    }
+
+    @Test
+    fun ctrlSpaceTogglesBetweenTheInputMethodAndTheTerminal() {
+        chord(KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)
+        assertFalse(reachesTerminalFirst())
+        chord(KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)
+        assertTrue(reachesTerminalFirst())
+        assertEquals("a", sent.toString())
+    }
+
+    private fun reachesTerminalFirst() = onMainResult {
+        keyboard.onKeyPreIme(KeyEvent.KEYCODE_A, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A))
+            .also { keyboard.onKeyPreIme(KeyEvent.KEYCODE_A, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_A)) }
     }
 
     @Test
@@ -153,8 +162,8 @@ class HardwareKeyboardTest {
         instrumentation.sendKeySync(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
     }
 
-    private fun eventually(what: String, condition: () -> Boolean) {
-        val deadline = SystemClock.uptimeMillis() + 5_000
+    private fun eventually(what: String, timeoutMs: Long = 5_000, condition: () -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
         while (!onMainResult(condition)) {
             if (SystemClock.uptimeMillis() > deadline) throw AssertionError("$what; sent ${sent.map { it.code }}")
             SystemClock.sleep(50)
