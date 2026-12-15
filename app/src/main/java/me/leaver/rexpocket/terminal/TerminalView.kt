@@ -21,6 +21,8 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
+import me.leaver.rexpocket.core.COPY_MODE_ACTION
+import me.leaver.rexpocket.core.KeyBinding
 import me.leaver.rexpocket.core.KeyChord
 import me.leaver.rexpocket.core.KeySequenceMatcher
 import kotlin.math.abs
@@ -81,13 +83,15 @@ internal class TerminalView(context: Context) : View(context) {
     private var keySequence = KeySequenceMatcher(emptyList())
     private val withheldKeys = mutableListOf<Pair<Int, KeyEvent>>()
 
-    var copyModeKeys: List<List<KeyChord>> = emptyList()
+    var keyBindings: List<KeyBinding> = emptyList()
         set(value) {
             if (field == value) return
             field = value
             keySequence = KeySequenceMatcher(value)
             withheldKeys.clear()
         }
+
+    var onKeyAction: ((String) -> Unit)? = null
 
     val capturesKeys: Boolean get() = copyMode != null || keySequence.pending
 
@@ -825,8 +829,8 @@ internal class TerminalView(context: Context) : View(context) {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        copyMode?.let { return copyModeKey(it, keyCode, event) }
-        if (session == null || copyModeKeys.isEmpty()) return typeKey(keyCode, event)
+        copyMode?.takeUnless { event.isMetaPressed }?.let { return copyModeKey(it, keyCode, event) }
+        if (session == null || keyBindings.isEmpty()) return typeKey(keyCode, event)
         if (KeyEvent.isModifierKey(keyCode)) return typeKey(keyCode, event)
         if (keySequence.pending) {
             if (event.repeatCount > 0) return true
@@ -838,16 +842,16 @@ internal class TerminalView(context: Context) : View(context) {
             }
         }
         val chord = chordOf(event)
-        when (if (chord == null) KeySequenceMatcher.Match.None else keySequence.press(chord)) {
+        when (val match = if (chord == null) KeySequenceMatcher.Match.None else keySequence.press(chord)) {
             KeySequenceMatcher.Match.Partial -> {
                 withheldKeys += keyCode to KeyEvent(event)
                 handled.add(keyCode)
                 return true
             }
-            KeySequenceMatcher.Match.Complete -> {
+            is KeySequenceMatcher.Match.Complete -> {
                 withheldKeys.clear()
                 handled.add(keyCode)
-                enterCopyMode()
+                if (match.action == COPY_MODE_ACTION) enterCopyMode() else onKeyAction?.invoke(match.action)
                 return true
             }
             KeySequenceMatcher.Match.None -> {
@@ -861,15 +865,18 @@ internal class TerminalView(context: Context) : View(context) {
     }
 
     private fun chordOf(event: KeyEvent): KeyChord? {
-        val point = event.getUnicodeChar(0)
-        if (point <= ' '.code || point and COMBINING_ACCENT != 0) return null
+        val key = NAMED_KEYS[event.keyCode] ?: run {
+            val point = event.getUnicodeChar(0)
+            if (point <= ' '.code || point and COMBINING_ACCENT != 0) return null
+            String(Character.toChars(point)).lowercase()
+        }
         val mods = buildSet {
             if (event.isShiftPressed) add("shift")
             if (event.isCtrlPressed) add("ctrl")
             if (event.isAltPressed) add("alt")
             if (event.isMetaPressed) add("super")
         }
-        return KeyChord(String(Character.toChars(point)).lowercase(), mods)
+        return KeyChord(key, mods)
     }
 
     private fun copyModeKey(copy: CopyMode, keyCode: Int, event: KeyEvent): Boolean {
@@ -893,6 +900,7 @@ internal class TerminalView(context: Context) : View(context) {
     }
 
     private fun typeKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.isMetaPressed) return false
         val active = session ?: return false
         if (event.isShiftPressed && (keyCode == KeyEvent.KEYCODE_PAGE_UP || keyCode == KeyEvent.KEYCODE_PAGE_DOWN)) {
             val rows = currentFrame()?.rows ?: return false
@@ -926,6 +934,13 @@ internal class TerminalView(context: Context) : View(context) {
         const val MIN_FONT_SP = 6f
         const val MAX_FONT_SP = 40f
         const val PINCH_STEP_SP = 0.25f
+        val NAMED_KEYS = mapOf(
+            KeyEvent.KEYCODE_TAB to "tab",
+            KeyEvent.KEYCODE_DPAD_LEFT to "left",
+            KeyEvent.KEYCODE_DPAD_RIGHT to "right",
+            KeyEvent.KEYCODE_DPAD_UP to "up",
+            KeyEvent.KEYCODE_DPAD_DOWN to "down",
+        )
         const val SWIPE_DP = 72f
         const val HORIZONTAL_RATIO = 1.5f
         const val HANDLE_REACH_DP = 28f

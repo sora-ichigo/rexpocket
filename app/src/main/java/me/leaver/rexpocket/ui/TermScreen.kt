@@ -95,6 +95,7 @@ import me.leaver.rexpocket.core.KeyPress
 import me.leaver.rexpocket.core.keyPressFor
 import me.leaver.rexpocket.core.Phase
 import me.leaver.rexpocket.core.PocketSession
+import me.leaver.rexpocket.core.NavigationTarget
 import me.leaver.rexpocket.core.PanePlacement
 import me.leaver.rexpocket.core.PocketState
 import me.leaver.rexpocket.core.ProgramMark
@@ -107,7 +108,8 @@ import me.leaver.rexpocket.core.TerminalFeed
 import me.leaver.rexpocket.core.UploadPhase
 import me.leaver.rexpocket.core.WindowInfo
 import me.leaver.rexpocket.core.toProblem
-import me.leaver.rexpocket.core.sequencesFor
+import me.leaver.rexpocket.core.navigationTarget
+import me.leaver.rexpocket.core.terminalBindings
 
 // The terminal, built like the reference: a floating top bar that says what this is and who holds
 // it, the pane edge to edge on its own paper, and a floating dock under the thumb.
@@ -341,7 +343,8 @@ internal fun TermScreen(
     // covers the pane no matter where the pane sits. Only the part of the keyboard above the
     // navigation bar covers the pane, and moving by more would hide rows off the top for nothing.
     val hardwareKeys = rememberHardwareKeyboard()
-    val copyModeKeys = remember(state.keyBindings) { state.keyBindings.sequencesFor("pane.copy_mode.enter") }
+    CaptureKeyboard(hardwareKeys)
+    val keyBindings = remember(state.keyBindings) { state.keyBindings.terminalBindings() }
     val dock = keyBarShown(hardwareKeys, keyBarWithKeyboard)
     var bottomPx by remember { mutableIntStateOf(0) }
     var panePx by remember { mutableIntStateOf(0) }
@@ -389,7 +392,14 @@ internal fun TermScreen(
                         onSession = { termSession = it },
                         onKeyboard = { keyboard = it },
                         hardwareKeyboard = hardwareKeys,
-                        copyModeKeys = copyModeKeys,
+                        keyBindings = keyBindings,
+                        onKeyAction = { action ->
+                            when (val target = view?.navigationTarget(action)) {
+                                is NavigationTarget.Tab -> onAct { focusWindow(target.windowId) }
+                                is NavigationTarget.Pane -> onAct { focusBlock(target.blockId) }
+                                null -> Unit
+                            }
+                        },
                         // A horizontal swipe on the pane moves to the pane beside it, as the dots
                         // under it say there is one.
                         onSwipe = { forward ->

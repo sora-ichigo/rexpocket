@@ -27,8 +27,25 @@ data class KeyChord(val key: String, val mods: Set<String> = emptySet()) {
 
 data class KeyBinding(val keys: List<KeyChord>, val action: String)
 
-fun List<KeyBinding>.sequencesFor(action: String): List<List<KeyChord>> =
-    distinctBy { it.keys }.filter { it.action == action }.map { it.keys }
+const val COPY_MODE_ACTION = "pane.copy_mode.enter"
+
+private val DEFAULT_BINDINGS = listOf(
+    "cmd+shift+]" to "client.tab.next",
+    "ctrl+shift+]" to "client.tab.next",
+    "ctrl+tab" to "client.tab.next",
+    "cmd+shift+[" to "client.tab.previous",
+    "ctrl+shift+[" to "client.tab.previous",
+    "ctrl+shift+tab" to "client.tab.previous",
+    "cmd+]" to "pane.focus_next",
+    "cmd+[" to "pane.focus_previous",
+    "alt+cmd+left" to "pane.focus.left",
+    "alt+cmd+right" to "pane.focus.right",
+    "alt+cmd+up" to "pane.focus.up",
+    "alt+cmd+down" to "pane.focus.down",
+).map { (keys, action) -> KeyBinding(listOf(KeyChord.parse(keys)), action) }
+
+fun List<KeyBinding>.terminalBindings(): List<KeyBinding> =
+    (this + DEFAULT_BINDINGS).distinctBy { it.keys }.filter { it.action == COPY_MODE_ACTION || it.action in NAVIGATION_ACTIONS }
 
 internal fun parseKeyBindings(keymap: JSONObject): List<KeyBinding> {
     val bindings = keymap.optJSONArray("bindings") ?: return emptyList()
@@ -44,8 +61,12 @@ internal fun parseKeyBindings(keymap: JSONObject): List<KeyBinding> {
     }
 }
 
-class KeySequenceMatcher(private val sequences: List<List<KeyChord>>) {
-    enum class Match { None, Partial, Complete }
+class KeySequenceMatcher(private val bindings: List<KeyBinding>) {
+    sealed interface Match {
+        data object None : Match
+        data object Partial : Match
+        data class Complete(val action: String) : Match
+    }
 
     private val typed = mutableListOf<KeyChord>()
 
@@ -53,9 +74,10 @@ class KeySequenceMatcher(private val sequences: List<List<KeyChord>>) {
 
     fun press(chord: KeyChord): Match {
         typed += chord
-        val candidates = sequences.filter { it.size >= typed.size && it.subList(0, typed.size) == typed }
+        val candidates = bindings.filter { it.keys.size >= typed.size && it.keys.subList(0, typed.size) == typed }
+        val complete = candidates.firstOrNull { it.keys.size == typed.size }
         return when {
-            candidates.any { it.size == typed.size } -> Match.Complete.also { reset() }
+            complete != null -> Match.Complete(complete.action).also { reset() }
             candidates.isNotEmpty() -> Match.Partial
             else -> Match.None.also { reset() }
         }

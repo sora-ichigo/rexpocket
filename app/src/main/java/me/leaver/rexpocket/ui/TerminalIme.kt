@@ -330,7 +330,7 @@ internal class TerminalImeView(context: Context, private val flushInput: ((Strin
             }
         }
         val switchesLanguage = keyCode == KeyEvent.KEYCODE_SPACE && event.isShiftPressed
-        val chord = event.isCtrlPressed || event.isAltPressed || keyCode == KeyEvent.KEYCODE_ESCAPE
+        val chord = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed || keyCode == KeyEvent.KEYCODE_ESCAPE
         val terminalKey = hardwareKeys && !composing && (chord || !switchesLanguage && !kanaMode.isOn(imeLanguage()))
         if (!target.capturesKeys && !terminalKey) return super.onKeyPreIme(keyCode, event)
         if (!onKeyDown(keyCode, event)) return super.onKeyPreIme(keyCode, event)

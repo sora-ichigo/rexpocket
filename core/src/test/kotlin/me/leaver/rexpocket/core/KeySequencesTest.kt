@@ -21,7 +21,22 @@ class KeySequencesTest {
                 {"keys":["v"],"action":"pane.copy_mode.enter","mode":"resize"}]}""",
             ),
         )
-        assertEquals(listOf(copyMode), snapshot.bindings.sequencesFor("pane.copy_mode.enter"))
+        val bindings = snapshot.bindings.terminalBindings()
+        assertEquals(listOf(copyMode), bindings.filter { it.action == COPY_MODE_ACTION }.map { it.keys })
+    }
+
+    @Test
+    fun theDefaultKeysMoveBetweenTabsAndPanesUnlessTheConfigurationTakesThem() {
+        val tabKey = listOf(KeyChord.parse("cmd+shift+["))
+        val paneKey = listOf(KeyChord.parse("cmd+["))
+        val defaults = emptyList<KeyBinding>().terminalBindings().associate { it.keys to it.action }
+        assertEquals("client.tab.previous", defaults[tabKey])
+        assertEquals("client.tab.previous", defaults[listOf(KeyChord.parse("ctrl+shift+["))])
+        assertEquals("pane.focus_previous", defaults[paneKey])
+        val configured = listOf(KeyBinding(tabKey, "pane.focus.left"), KeyBinding(paneKey, "pane.zoom"))
+            .terminalBindings().associate { it.keys to it.action }
+        assertEquals("pane.focus.left", configured[tabKey])
+        assertEquals(null, configured[paneKey])
     }
 
     @Test
@@ -34,13 +49,13 @@ class KeySequencesTest {
 
     @Test
     fun aSequenceCompletesOnlyInOrder() {
-        val matcher = KeySequenceMatcher(listOf(copyMode))
+        val matcher = KeySequenceMatcher(listOf(KeyBinding(copyMode, COPY_MODE_ACTION)))
         assertEquals(Match.None, matcher.press(copyMode[1]))
         assertEquals(Match.Partial, matcher.press(copyMode[0]))
         assertTrue(matcher.pending)
         assertEquals(Match.None, matcher.press(KeyChord("v")))
         assertFalse(matcher.pending)
         assertEquals(Match.Partial, matcher.press(copyMode[0]))
-        assertEquals(Match.Complete, matcher.press(copyMode[1]))
+        assertEquals(Match.Complete(COPY_MODE_ACTION), matcher.press(copyMode[1]))
     }
 }

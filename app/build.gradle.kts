@@ -20,7 +20,9 @@ fun signingSetting(name: String): String? =
 
 android {
     namespace = "me.leaver.rexpocket"
-    compileSdk = 36
+    compileSdk {
+        version = release(36) { minorApiLevel = 1 }
+    }
     buildToolsVersion = "36.1.0"
 
     defaultConfig {
