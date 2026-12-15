@@ -279,6 +279,24 @@ class TerminalSessionTest {
     }
 
     @Test
+    fun chordsKeepTheirModifiersInTheKittyKeyboardProtocol() {
+        val kitty = terminal(10, 3, "\u001b[>1u")
+        fun encoded(keyCode: Int, metaState: Int, text: String?) =
+            kitty.encodeKey(keyCode, false, metaState, text)?.let { String(it) }
+
+        assertEquals("\u001b[99;5u", encoded(KeyEvent.KEYCODE_C, KeyEvent.META_CTRL_ON, "c"))
+        assertEquals("\u001b[98;3u", encoded(KeyEvent.KEYCODE_B, KeyEvent.META_ALT_ON, "b"))
+        assertEquals("\u001b[99;6u", encoded(KeyEvent.KEYCODE_C, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, "C"))
+        assertEquals("\u001b[49;5u", encoded(KeyEvent.KEYCODE_1, KeyEvent.META_CTRL_ON, "1"))
+        assertEquals("\u001b[32;5u", encoded(KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON, " "))
+        assertEquals("\u001b[91;5u", encoded(KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.META_CTRL_ON, "["))
+        assertEquals("\u001b[47;5u", encoded(KeyEvent.KEYCODE_SLASH, KeyEvent.META_CTRL_ON, "/"))
+        assertEquals("c", encoded(KeyEvent.KEYCODE_C, 0, "c"))
+        assertEquals("C", encoded(KeyEvent.KEYCODE_C, KeyEvent.META_SHIFT_ON, "C"))
+        assertEquals("\r", encoded(KeyEvent.KEYCODE_ENTER, 0, null))
+    }
+
+    @Test
     fun aKeyTheTerminalDoesNotNameIsLeftToTheCaller() {
         assertNull(terminal(10, 3).encodeKey(KeyEvent.KEYCODE_SHIFT_LEFT, false, 0, null))
     }
