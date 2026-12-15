@@ -31,6 +31,7 @@ class KeySequencesTest {
         val paneKey = listOf(KeyChord.parse("cmd+["))
         val defaults = emptyList<KeyBinding>().terminalBindings().associate { it.keys to it.action }
         assertEquals("client.tab.previous", defaults[tabKey])
+        assertEquals("client.tab.previous", defaults[listOf(KeyChord.parse("ctrl+shift+["))])
         assertEquals("pane.focus_previous", defaults[paneKey])
         val configured = listOf(KeyBinding(tabKey, "pane.focus.left"), KeyBinding(paneKey, "pane.zoom"))
             .terminalBindings().associate { it.keys to it.action }

@@ -829,7 +829,7 @@ internal class TerminalView(context: Context) : View(context) {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        copyMode?.let { return copyModeKey(it, keyCode, event) }
+        copyMode?.takeUnless { event.isMetaPressed }?.let { return copyModeKey(it, keyCode, event) }
         if (session == null || keyBindings.isEmpty()) return typeKey(keyCode, event)
         if (KeyEvent.isModifierKey(keyCode)) return typeKey(keyCode, event)
         if (keySequence.pending) {
@@ -900,6 +900,7 @@ internal class TerminalView(context: Context) : View(context) {
     }
 
     private fun typeKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.isMetaPressed) return false
         val active = session ?: return false
         if (event.isShiftPressed && (keyCode == KeyEvent.KEYCODE_PAGE_UP || keyCode == KeyEvent.KEYCODE_PAGE_DOWN)) {
             val rows = currentFrame()?.rows ?: return false

@@ -169,6 +169,17 @@ class HardwareKeyboardTest {
         assertEquals("", sent.toString())
     }
 
+    @Test
+    fun aCommandKeyWithoutABindingIsLeftToTheSystem() {
+        onMain { pane.keyBindings = emptyList<KeyBinding>().terminalBindings() }
+        for (code in listOf(KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_H, KeyEvent.KEYCODE_META_LEFT)) {
+            val event = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, KeyEvent.META_META_ON)
+            assertFalse(onMainResult { keyboard.onKeyPreIme(code, event) })
+            assertFalse(onMainResult { keyboard.onKeyDown(code, event) })
+        }
+        assertEquals("", sent.toString())
+    }
+
     private fun preIme(code: Int, meta: Int) = onMain {
         assertTrue(keyboard.onKeyPreIme(code, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta)))
         keyboard.onKeyPreIme(code, KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))

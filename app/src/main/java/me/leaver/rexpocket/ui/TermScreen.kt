@@ -343,6 +343,7 @@ internal fun TermScreen(
     // covers the pane no matter where the pane sits. Only the part of the keyboard above the
     // navigation bar covers the pane, and moving by more would hide rows off the top for nothing.
     val hardwareKeys = rememberHardwareKeyboard()
+    CaptureKeyboard(hardwareKeys)
     val keyBindings = remember(state.keyBindings) { state.keyBindings.terminalBindings() }
     val dock = keyBarShown(hardwareKeys, keyBarWithKeyboard)
     var bottomPx by remember { mutableIntStateOf(0) }

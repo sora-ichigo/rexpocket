@@ -1,8 +1,12 @@
 package me.leaver.rexpocket.ui
 
 import android.content.res.Configuration
+import android.os.Build
+import android.view.Window
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 
 // The two keyboards a terminal has to live with: the screen's, which comes and goes over the pane,
 // and a real one on the desk, which needs the screen's bar out of the way.
@@ -63,4 +67,18 @@ internal fun imeShift(
     val contentBottomPx = (contentBottomRow + 1) * cellHeightPx
     val visibleHeightPx = paneHeightPx - coveredPx
     return (contentBottomPx - visibleHeightPx).coerceIn(0f, maxShift)
+}
+
+@Composable
+internal fun CaptureKeyboard(enabled: Boolean) {
+    val window = LocalContext.current.findActivity()?.window
+    DisposableEffect(window, enabled) {
+        if (enabled) window?.captureKeyboard(true)
+        onDispose { if (enabled) window?.captureKeyboard(false) }
+    }
+}
+
+private fun Window.captureKeyboard(enabled: Boolean) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || Build.VERSION.SDK_INT_FULL < Build.VERSION_CODES_FULL.BAKLAVA_1) return
+    attributes = attributes.apply { setKeyboardCaptureEnabled(enabled) }
 }

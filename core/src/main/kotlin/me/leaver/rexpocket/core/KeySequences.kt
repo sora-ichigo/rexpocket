@@ -31,8 +31,10 @@ const val COPY_MODE_ACTION = "pane.copy_mode.enter"
 
 private val DEFAULT_BINDINGS = listOf(
     "cmd+shift+]" to "client.tab.next",
+    "ctrl+shift+]" to "client.tab.next",
     "ctrl+tab" to "client.tab.next",
     "cmd+shift+[" to "client.tab.previous",
+    "ctrl+shift+[" to "client.tab.previous",
     "ctrl+shift+tab" to "client.tab.previous",
     "cmd+]" to "pane.focus_next",
     "cmd+[" to "pane.focus_previous",
