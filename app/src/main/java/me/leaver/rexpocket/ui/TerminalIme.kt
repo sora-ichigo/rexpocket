@@ -369,7 +369,7 @@ internal class TerminalImeView(context: Context, private val flushInput: ((Strin
             val before = if (keyCode == KeyEvent.KEYCODE_DEL) 1 else 0
             return deleteAroundCursor(before, 1 - before, byCodePoint = true)
         }
-        finishInput()
+        if (!KeyEvent.isModifierKey(keyCode)) finishInput()
         return pane?.onKeyDown(keyCode, event) == true
     }
 

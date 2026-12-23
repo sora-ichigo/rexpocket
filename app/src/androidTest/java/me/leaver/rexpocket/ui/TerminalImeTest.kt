@@ -385,6 +385,27 @@ class TerminalImeTest {
         }
     }
 
+    /**
+     * SKK on a hardware keyboard passes a bare Shift or Ctrl back to the app while it keeps composing,
+     * for example Shift before an okurigana or Ctrl before C-g. Neither may finish the composition.
+     */
+    @Test
+    fun aModifierTheKeyboardPassesOnLeavesTheCompositionPending() = onMain {
+        val ic = connect()
+        ic.setComposingText("▽こんな", 1)
+        for (modifier in listOf(KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_CTRL_LEFT)) {
+            keyboard.onKeyDown(modifier, KeyEvent(KeyEvent.ACTION_DOWN, modifier))
+            keyboard.onKeyUp(modifier, KeyEvent(KeyEvent.ACTION_UP, modifier))
+        }
+        assertEquals("", sent.toString())
+
+        ic.setComposingText("【辞書登録: こんな*か】", 1)
+        ic.setComposingText("", 1)
+        ic.finishComposingText()
+        ic.commitText("こんな", 1)
+        assertEquals("こんな", sent.toString())
+    }
+
     /** A character outside the BMP is four UTF-8 bytes on the wire, as the terminal expects. */
     @Test
     fun aCodePointOutsideTheBmpIsSentWhole() {
